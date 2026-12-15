@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Colons & Chevaliers - Édition Web 4 Joueurs</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111b2e;
+      --panel-2: #172338;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f5b83d;
+      --accent-2: #fbbf24;
+      --border: #263449;
+      --good: #10b981;
+      --danger: #ef4444;
+      --radius: 12px;
+      --title-font: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body {
+      margin: 0; color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+      background: radial-gradient(1200px 600px at 20% -10%, #1e3a5f 0%, transparent 60%),
+                  radial-gradient(900px 500px at 100% 110%, #3b2a14 0%, transparent 55%), var(--bg);
+    }
+
+    /* ---------- LOBBY ---------- */
+    #lobby {
+      position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+      background:
+        radial-gradient(800px 500px at 50% 0%, rgba(245,184,61,0.12), transparent 60%),
+        linear-gradient(160deg, #07101f 0%, #0c2340 55%, #0a1a30 100%);
+      overflow: hidden;
+    }
+    #lobby::before, #lobby::after {
+      content: ''; position: absolute; left: -10%; width: 120%; height: 220px; opacity: .25;
+      background: repeating-radial-gradient(ellipse at 50% 100%, transparent 0 18px, rgba(125,211,252,.35) 19px 21px);
+      animation: drift 14s linear infinite;
+    }
+    #lobby::before { bottom: -60px; }
+    #lobby::after { bottom: -110px; animation-duration: 22s; animation-direction: reverse; opacity: .18; }
+    @keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+
+    .lobby-card {
+      position: relative; z-index: 2; width: 92%; max-width: 480px; padding: 2rem 1.8rem; text-align: center;
+      background: linear-gradient(180deg, rgba(23,35,56,.95), rgba(13,22,38,.95));
+      border: 1px solid #33496a; border-radius: 18px;
+      box-shadow: 0 30px 60px -10px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06);
+      backdrop-filter: blur(6px);
+    }
+    .logo { font-size: 2.6rem; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+    .lobby-card h1 {
+      margin: .2rem 0 .1rem; font-family: var(--title-font); letter-spacing: .06em; font-size: 1.85rem;
+      background: linear-gradient(180deg, #fde68a, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.2rem; }
+    input, select, button {
+      width: 100%; padding: .8rem .9rem; margin: .4rem 0; border-radius: 10px;
+      border: 1px solid var(--border); font-size: .95rem; outline: none;
+    }
+    input, select { background: #0c1627; color: white; transition: border-color .2s, box-shadow .2s; }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(245,184,61,.2); }
+    button {
+      background: linear-gradient(180deg, #fbbf24, #f59e0b); color: #1c1203; font-weight: 700; cursor: pointer; border: none;
+      transition: transform .12s, filter .2s, box-shadow .2s; box-shadow: 0 4px 0 #b45309, 0 8px 14px rgba(0,0,0,.35);
+    }
+    button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #b45309; }
+    button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+    button.secondary { background: linear-gradient(180deg, #3b4d6b, #2a3a55); color: white; box-shadow: 0 4px 0 #18233a, 0 8px 14px rgba(0,0,0,.35); }
+    .or { margin: .6rem 0; color: #64748b; font-size: .8rem; letter-spacing: .2em; }
+    .player-list { list-style: none; padding: 0; margin: 1rem 0; text-align: left; }
+    .player-list li {
+      padding: .55rem .8rem; background: #0c1627; margin-bottom: .4rem; border-radius: 8px; display: flex; justify-content: space-between;
+      border-left: 4px solid var(--c, #fff); animation: pop .3s ease;
+    }
+    @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    label { display: block; text-align: left; font-size: .82rem; color: var(--muted); margin-top: .6rem; }
+    #room-code-display {
+      background: #0c1627; padding: .6rem; border-radius: 10px; letter-spacing: .4em; color: #34d399; margin: .4rem 0;
+      font-family: ui-monospace, Menlo, Consolas, monospace; border: 1px dashed #2f4a63; cursor: pointer;
+    }
+
+    /* ---------- HEADER ---------- */
+    header {
+      background: linear-gradient(180deg, #14213a, #0e1a2f); padding: .55rem 1.2rem; display: flex; gap: 1rem;
+      justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);
+      box-shadow: 0 4px 18px rgba(0,0,0,.4); z-index: 5; flex-wrap: wrap;
+    }
+    .brand { font-family: var(--title-font); font-weight: 700; letter-spacing: .05em; color: var(--accent-2); font-size: 1.05rem; }
+    #turn-indicator { padding: .3rem .8rem; border-radius: 999px; background: #0c1627; border: 1px solid var(--border); font-size: .9rem; }
+    .barbarian-track {
+      display: flex; align-items: center; gap: .6rem; background: #0c1627; padding: .35rem .8rem; border-radius: 999px;
+      border: 1px solid var(--border); font-size: .85rem;
+    }
+    .barbarian-track.danger { border-color: var(--danger); box-shadow: 0 0 14px rgba(239,68,68,.5); animation: dangerPulse 1s infinite alternate; }
+    @keyframes dangerPulse { to { box-shadow: 0 0 24px rgba(239,68,68,.9); } }
+    .sea-track { display: flex; gap: 4px; align-items: center; }
+    .step {
+      width: 22px; height: 22px; border-radius: 50%; background: #1e2c44; font-size: 11px; color: #64748b;
+      display: flex; align-items: center; justify-content: center; border: 1px solid #2c3f5c; transition: all .3s;
+    }
+    .step.active { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); color: white; font-weight: bold; box-shadow: 0 0 10px #ef4444; border-color: #fecaca; }
+    .step.ship { background: transparent; border: none; font-size: 16px; width: auto; }
+
+    /* ---------- MAIN ---------- */
+    main { display: flex; flex: 1; overflow: hidden; min-height: 0; }
+    #board-container { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; min-width: 0; }
+    #board-container::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      box-shadow: inset 0 0 120px rgba(0,0,0,.55);
+    }
+    svg#board { width: 100%; height: 100%; max-width: 900px; max-height: 100%; user-select: none; }
+
+    aside {
+      width: 360px; background: linear-gradient(180deg, #0f1a2e, #0b1424); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: .8rem; gap: .7rem; overflow-y: auto;
+    }
+    .card {
+      background: linear-gradient(180deg, var(--panel-2), var(--panel)); padding: .75rem; border-radius: var(--radius);
+      border: 1px solid var(--border); box-shadow: 0 6px 14px rgba(0,0,0,.25);
+    }
+    .card h3 { margin: 0 0 .55rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+
+    /* players */
+    #scores-bar { display: flex; flex-direction: column; gap: 5px; }
+    .pl {
+      display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; border-radius: 9px; background: #0c1627;
+      border: 1px solid transparent; transition: all .25s;
+    }
+    .pl.active { border-color: var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, #0c1627), #0c1627); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
+    .pl .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #0c1627, 0 0 0 3px rgba(255,255,255,.4); }
+    .pl .nm { flex: 1; font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl .vp { font-weight: 800; color: var(--accent-2); }
+    .pl .vp small { color: var(--muted); font-weight: 500; }
+    .pl .me { font-size: .65rem; background: #334155; padding: 1px 6px; border-radius: 999px; color: #cbd5e1; }
+
+    /* dice */
+    .dice-box { display: flex; gap: 12px; justify-content: center; align-items: center; margin: .3rem 0 .6rem; }
+    .die {
+      width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      font-size: 2.5rem; line-height: 1; box-shadow: 0 5px 0 rgba(0,0,0,.35), 0 8px 14px rgba(0,0,0,.4);
+    }
+    .die-white { background: linear-gradient(145deg, #fff, #e2e8f0); color: #0f172a; }
+    .die-red { background: linear-gradient(145deg, #ef4444, #991b1b); color: #fff; }
+    .die-event {
+      font-size: 1.5rem; border: 2px solid rgba(255,255,255,.35); color: white; background: #334155; flex-direction: column; gap: 0;
+    }
+    .die-event small { font-size: .58rem; letter-spacing: .04em; font-weight: 700; margin-top: -2px; }
+    .die.rolling { animation: roll .6s cubic-bezier(.3,1.4,.5,1); }
+    @keyframes roll {
+      0% { transform: rotate(-200deg) scale(.4) translateY(-20px); opacity: .2; }
+      60% { transform: rotate(25deg) scale(1.15); }
+      100% { transform: rotate(0) scale(1); opacity: 1; }
+    }
+    .dice-total { text-align: center; color: var(--muted); font-size: .8rem; margin-bottom: .4rem; }
+    .dice-total b { color: var(--accent-2); font-size: 1.1rem; }
+
+    /* resources */
+    .res-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: .7rem; color: var(--muted); }
+    .res-item { background: #0c1627; padding: 6px 2px 5px; border-radius: 9px; border: 1px solid #1d2b44; }
+    .res-item .ic { font-size: 1.15rem; display: block; line-height: 1.3; }
+    .res-item span.n { display: block; font-weight: 800; font-size: 1.1rem; color: var(--accent-2); }
+    .res-item.zero { opacity: .45; }
+    .res-item.bump { animation: bump .45s; }
+    @keyframes bump { 40% { transform: scale(1.18); background: #26405f; } }
+
+    /* actions */
+    .actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .actions-grid button {
+      margin: 0; padding: .5rem .4rem; font-size: .82rem; background: linear-gradient(180deg, #2c3d5a, #213047);
+      color: #e2e8f0; box-shadow: 0 3px 0 #131c2d; border: 1px solid #36496a; text-align: center; line-height: 1.25;
+    }
+    .actions-grid button .ico { font-size: 1.25rem; display: block; }
+    .actions-grid button small { color: #9fb0c9; font-weight: 500; font-size: .68rem; }
+    .actions-grid button.unaffordable { opacity: .5; }
+    .actions-grid button.selected { background: linear-gradient(180deg, #34d399, #059669); color: white; border-color: #a7f3d0; box-shadow: 0 0 0 2px #a7f3d0, 0 3px 0 #065f46; }
+    .actions-grid button.selected small { color: #d1fae5; }
+    #btn-end { background: linear-gradient(180deg, #60a5fa, #2563eb) !important; color: white !important; box-shadow: 0 4px 0 #1e3a8a, 0 8px 14px rgba(0,0,0,.3) !important; margin-top: 8px; }
+    #btn-end:disabled { filter: grayscale(.6); }
+    #btn-roll.pulse:not(:disabled) { animation: btnPulse 1.1s infinite; }
+    @keyframes btnPulse { 50% { box-shadow: 0 4px 0 #b45309, 0 0 22px rgba(251,191,36,.9); } }
+    .hint { font-size: .75rem; color: var(--muted); margin: .45rem 0 0; min-height: 1em; }
+
+    /* log */
+    #log { flex: 1; font-size: .78rem; overflow-y: auto; min-height: 110px; max-height: 190px; background: #0a1220; padding: .5rem; border-radius: 8px; color: #cbd5e1; }
+    #log div { margin-bottom: 4px; border-bottom: 1px solid #16233a; padding-bottom: 3px; }
+    #log div:first-child { color: #fff; animation: slideIn .35s ease; }
+    @keyframes slideIn { from { transform: translateX(14px); opacity: 0; } }
+    #log::-webkit-scrollbar, aside::-webkit-scrollbar { width: 8px; }
+    #log::-webkit-scrollbar-thumb, aside::-webkit-scrollbar-thumb { background: #2a3b57; border-radius: 4px; }
+
+    /* ---------- BOARD (SVG) ---------- */
+    .piece { cursor: pointer; }
+    .piece .shape { transition: transform .15s; transform-box: fill-box; transform-origin: center; }
+    .piece:hover .shape { transform: scale(1.18); }
+    .vtx-empty { fill: rgba(255,255,255,.16); stroke: rgba(15,23,42,.35); stroke-width: 1; }
+    .vtx-ring { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 4 3; transform-box: fill-box; transform-origin: center; animation: ringPulse 1.2s ease-in-out infinite; }
+    @keyframes ringPulse { 0%,100% { transform: scale(.9); opacity: .55; } 50% { transform: scale(1.25); opacity: 1; } }
+    .edge-hit { cursor: pointer; stroke: transparent; stroke-width: 14; stroke-linecap: round; }
+    .edge-free { stroke: rgba(255,255,255,.22); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+    .edge-free.can { stroke: #fff; stroke-width: 5; stroke-dasharray: 6 5; animation: dash 1s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -22; } }
+    .edge-group:hover .edge-free.can { stroke: #fde047; stroke-width: 7; }
+    .road-out { stroke: #0b1220; stroke-width: 11; stroke-linecap: round; opacity: .55; }
+    .road { stroke-width: 7; stroke-linecap: round; }
+    .road-hl { stroke: rgba(255,255,255,.4); stroke-width: 2; stroke-linecap: round; }
+    .knight-glow { animation: glow 1.4s ease-in-out infinite alternate; }
+    @keyframes glow { from { opacity: .35; } to { opacity: 1; } }
+    .wave { animation: waveMove 9s linear infinite; }
+    @keyframes waveMove { to { transform: translateX(60px); } }
+
+    /* ---------- TOAST / VICTORY ---------- */
+    #toast {
+      position: fixed; top: 74px; left: 50%; transform: translate(-50%, -30px); opacity: 0; pointer-events: none;
+      background: linear-gradient(180deg, #fbbf24, #f59e0b); color: #1c1203; font-weight: 800; padding: .6rem 1.4rem; border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.5); z-index: 60; transition: all .35s cubic-bezier(.2,1.4,.4,1);
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #victory {
+      position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; flex-direction: column;
+      background: radial-gradient(circle at 50% 40%, rgba(245,184,61,.35), rgba(5,10,20,.92) 65%); text-align: center;
+    }
+    #victory.show { display: flex; animation: fadeIn .6s; }
+    #victory h2 { font-family: var(--title-font); font-size: 2.4rem; margin: .4rem 0; color: #fde68a; text-shadow: 0 4px 20px rgba(245,158,11,.7); }
+    #victory .crown { font-size: 5rem; animation: float 2s ease-in-out infinite; }
+    #victory button { width: auto; padding: .8rem 2rem; margin-top: 1rem; }
+    @keyframes float { 50% { transform: translateY(-12px) rotate(4deg); } }
+    @keyframes fadeIn { from { opacity: 0; } }
+
+    @media (max-width: 900px) {
+      body { height: auto; min-height: 100vh; overflow: auto; }
+      main { flex-direction: column; overflow: visible; }
+      #board-container { height: 62vh; }
+      aside { width: 100%; border-left: none; border-top: 1px solid var(--border); overflow: visible; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="lobby">
+    <div class="lobby-card">
+      <div class="logo">🏰</div>
+      <h1>Colons &amp; Chevaliers</h1>
+      <p class="subtitle">Multijoueur en ligne (2 à 4 joueurs)</p>
+
+      <div id="setup-step">
+        <input type="text" id="player-name" placeholder="Votre pseudo" maxlength="15" />
+        <button onclick="createRoom()">🏁 Créer un salon (Hôte)</button>
+        <div class="or">— OU —</div>
+        <input type="text" id="join-code" placeholder="Code du salon (ex : ABCD)" style="text-transform:uppercase;" maxlength="4" />
+        <button class="secondary" onclick="joinRoom()">🔗 Rejoindre un salon</button>
+      </div>
+
+      <div id="waiting-step" style="display:none;">
+        <p style="margin-bottom:.3rem; color:var(--muted);">Code du salon à partager à vos amis (clic pour copier) :</p>
+        <h2 id="room-code-display" onclick="copyCode()">...</h2>
+
+        <ul class="player-list" id="lobby-players"></ul>
+
+        <div id="host-options" style="display:none; margin-top:1rem;">
+          <label for="board-variant">Variante de génération du plateau :</label>
+          <select id="board-variant">
+            <option value="balanced">Aléatoire équilibré (pas de 6 et 8 côte à côte)</option>
+            <option value="random">Aléatoire total (ressources et numéros mélangés)</option>
+            <option value="classic">Plateau classique (disposition fixe standard)</option>
+          </select>
+          <button id="start-btn" onclick="hostStartGame()" style="margin-top:.8rem;">⚔️ Lancer la partie (1 à 4 joueurs)</button>
+        </div>
+        <p id="wait-msg" style="color:var(--muted); font-size:.85rem;">En attente que l'hôte lance la partie...</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="victory">
+    <div class="crown">👑</div>
+    <h2 id="victory-text">Victoire !</h2>
+    <div id="victory-sub" style="color:#cbd5e1;"></div>
+    <button onclick="location.reload()">Nouvelle partie</button>
+  </div>
+
+  <header>
+    <div class="brand">🏰 Colons &amp; Chevaliers</div>
+    <div id="turn-indicator">Tour de ...</div>
+    <div class="barbarian-track" id="barb-track" title="Progression du navire barbare (attaque à 7)">
+      <span>🏴‍☠️ Barbares</span>
+      <div class="sea-track" id="barbarian-steps"></div>
+    </div>
+  </header>
+
+  <main>
+    <div id="board-container">
+      <svg id="board" viewBox="-300 -272 600 544">
+        <defs>
+          <linearGradient id="g-ocean" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0b5d9e" /><stop offset="1" stop-color="#083a6b" />
+          </linearGradient>
+          <radialGradient id="g-ocean-glow" cx="50%" cy="50%" r="55%">
+            <stop offset="0" stop-color="#38bdf8" stop-opacity=".55" /><stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
+          </radialGradient>
+          <pattern id="p-waves" width="60" height="30" patternUnits="userSpaceOnUse">
+            <path d="M0 15 Q15 5 30 15 T60 15" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2" />
+          </pattern>
+
+          <linearGradient id="g-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22a04f" /><stop offset="1" stop-color="#0f5f2e" /></linearGradient>
+          <linearGradient id="g-brick" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0593b" /><stop offset="1" stop-color="#8e2514" /></linearGradient>
+          <linearGradient id="g-wheat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#facc15" /><stop offset="1" stop-color="#ca8a04" /></linearGradient>
+          <linearGradient id="g-sheep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a3e635" /><stop offset="1" stop-color="#4d9a14" /></linearGradient>
+          <linearGradient id="g-ore" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94a3b8" /><stop offset="1" stop-color="#475569" /></linearGradient>
+          <linearGradient id="g-desert" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5deb3" /><stop offset="1" stop-color="#c9a76a" /></linearGradient>
+          <radialGradient id="g-shine" cx="35%" cy="25%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".28" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+          <radialGradient id="g-token" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fffbeb" /><stop offset="1" stop-color="#e8d5a0" /></radialGradient>
+
+          <filter id="f-shadow" x="-30%" y="-30%" width="160%" height="170%">
+            <feDropShadow dx="0" dy="3" stdDeviation="2.2" flood-color="#000" flood-opacity=".5" />
+          </filter>
+          <filter id="f-glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3.5" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <rect x="-400" y="-340" width="800" height="680" fill="url(#g-ocean)" />
+        <g class="wave"><rect x="-460" y="-340" width="900" height="680" fill="url(#p-waves)" /></g>
+        <ellipse cx="0" cy="0" rx="300" ry="270" fill="url(#g-ocean-glow)" />
+        <g id="layer"></g>
+      </svg>
+    </div>
+
+    <aside>
+      <div class="card">
+        <h3>Joueurs</h3>
+        <div id="scores-bar"></div>
+      </div>
+
+      <div class="card">
+        <h3>Dés &amp; Événement</h3>
+        <div class="dice-box">
+          <div class="die die-white" id="die-w">–</div>
+          <div class="die die-red" id="die-r">–</div>
+          <div class="die die-event" id="die-e">–</div>
+        </div>
+        <div class="dice-total" id="dice-total"></div>
+        <button id="btn-roll" onclick="sendAction({type:'ROLL'})">🎲 Lancer les dés</button>
+      </div>
+
+      <div class="card">
+        <h3>Mes ressources &amp; commodités</h3>
+        <div class="res-grid" id="my-resources"></div>
+      </div>
+
+      <div class="card">
+        <h3>Actions</h3>
+        <div class="actions-grid">
+          <button id="act-road" onclick="selectMode('ROAD')"><span class="ico">🛣️</span>Route<br><small>1 Bois, 1 Argile</small></button>
+          <button id="act-settlement" onclick="selectMode('SETTLEMENT')"><span class="ico">🏠</span>Colonie<br><small>1B, 1A, 1Blé, 1M</small></button>
+          <button id="act-city" onclick="selectMode('CITY')"><span class="ico">🏙️</span>Ville<br><small>2 Blé, 3 Pierre</small></button>
+          <button id="act-knight" onclick="selectMode('KNIGHT')"><span class="ico">🛡️</span>Chevalier<br><small>1 Mouton, 1 Pierre</small></button>
+          <button id="act-activate" onclick="selectMode('ACTIVATE')"><span class="ico">⚡</span>Activer Chev.<br><small>1 Blé</small></button>
+          <button id="act-upgrade" onclick="selectMode('UPGRADE')"><span class="ico">⭐</span>Promouvoir<br><small>1 Mouton, 1 Pierre</small></button>
+        </div>
+        <p class="hint" id="mode-hint">Choisissez une action, puis cliquez sur le plateau.</p>
+        <button class="secondary" style="margin-top:8px;" onclick="sendAction({type:'TRADE_BANK'})">🏦 Banque (4 identiques → 1 au choix)</button>
+        <button id="btn-end" onclick="sendAction({type:'END_TURN'})">⏭️ Terminer le tour</button>
+      </div>
+
+      <div class="card" style="flex:1; display:flex; flex-direction:column;">
+        <h3>Journal de partie</h3>
+        <div id="log"></div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+const COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'];
+const HEX_R = 52;
+
+const RES_META = {
+  wood:  { label: 'Bois',   icon: '🌲', grad: 'g-wood' },
+  brick: { label: 'Argile', icon: '🧱', grad: 'g-brick' },
+  wheat: { label: 'Blé',    icon: '🌾', grad: 'g-wheat' },
+  sheep: { label: 'Mouton', icon: '🐑', grad: 'g-sheep' },
+  ore:   { label: 'Pierre', icon: '⛰️', grad: 'g-ore' },
+  desert:{ label: 'Désert', icon: '🏜️', grad: 'g-desert' },
+  paper: { label: 'Papier', icon: '📜' },
+  cloth: { label: 'Tissu',  icon: '🧶' },
+  coin:  { label: 'Pièce',  icon: '🪙' }
+};
+
+const EVENT_META = {
+  'Barbare':   { icon: '🏴‍☠️', color: '#7f1d1d' },
+  'Commerce':  { icon: '🪙', color: '#a16207' },
+  'Politique': { icon: '🏛️', color: '#1d4ed8' },
+  'Science':   { icon: '🔬', color: '#047857' }
+};
+
+const DICE_FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+
+const COSTS = {
+  ROAD: { wood: 1, brick: 1 },
+  SETTLEMENT: { wood: 1, brick: 1, wheat: 1, sheep: 1 },
+  CITY: { wheat: 2, ore: 3 },
+  KNIGHT: { sheep: 1, ore: 1 },
+  ACTIVATE: { wheat: 1 },
+  UPGRADE: { sheep: 1, ore: 1 }
+};
+
+const MODE_HINTS = {
+  ROAD: 'Cliquez sur un chemin libre pour construire une route.',
+  SETTLEMENT: 'Cliquez sur une intersection libre pour fonder une colonie.',
+  CITY: 'Cliquez sur une de vos colonies pour la transformer en ville.',
+  KNIGHT: 'Cliquez sur une intersection libre pour recruter un chevalier.',
+  ACTIVATE: 'Cliquez sur un de vos chevaliers inactifs pour l\'activer.',
+  UPGRADE: 'Cliquez sur un de vos chevaliers (niv. < 3) pour le promouvoir.'
+};
+
+const BASE_TILES = [
+  { type: 'wood' }, { type: 'wood' }, { type: 'wood' }, { type: 'wood' },
+  { type: 'brick' }, { type: 'brick' }, { type: 'brick' },
+  { type: 'wheat' }, { type: 'wheat' }, { type: 'wheat' }, { type: 'wheat' },
+  { type: 'sheep' }, { type: 'sheep' }, { type: 'sheep' }, { type: 'sheep' },
+  { type: 'ore' }, { type: 'ore' }, { type: 'ore' },
+  { type: 'desert' }
+].map(t => ({ ...t, label: RES_META[t.type].label }));
+
+const BASE_NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+
+let peer = null;
+let isHost = false;
+let hostConn = null;
+let clientConns = [];
+let myId = null;
+let selectedMode = null;
+
+let lastDiceKey = '';
+let lastTurnKey = '';
+let lastRes = null;
+
+let gameState = {
+  started: false,
+  players: [],
+  turnIndex: 0,
+  diceRolled: false,
+  dice: { w: '-', r: '-', e: '-' },
+  barbarians: 0,
+  hexes: [],
+  vertices: {},
+  edges: {},
+  logs: []
+};
+
+/* ======================= RÉSEAU ======================= */
+
+function generateCode() {
+  return Math.random().toString(36).substring(2, 6).toUpperCase();
+}
+
+function createRoom() {
+  const name = document.getElementById('player-name').value.trim() || 'Joueur 1';
+  const code = generateCode();
+  isHost = true;
+  peer = new Peer('CATAN-CK-' + code);
+
+  peer.on('open', (id) => {
+    myId = id;
+    gameState.players.push(createPlayerObj(id, name, 0));
+    showWaitingLobby(code);
+  });
+
+  peer.on('error', (err) => {
+    alert("Erreur réseau PeerJS : " + err.type + ". Réessayez.");
+  });
+
+  peer.on('connection', (conn) => {
+    if (gameState.players.length >= 4 || gameState.started) {
+      conn.close();
+      return;
+    }
+    clientConns.push(conn);
+    conn.on('data', (data) => handleClientMessage(conn, data));
+    conn.on('close', () => {
+      clientConns = clientConns.filter(c => c !== conn);
+    });
+  });
+}
+
+function joinRoom() {
+  const name = document.getElementById('player-name').value.trim() || 'Invité';
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  if (!code) return alert('Entrez un code de salon');
+
+  isHost = false;
+  peer = new Peer();
+  peer.on('open', (id) => {
+    myId = id;
+    hostConn = peer.connect('CATAN-CK-' + code);
+    hostConn.on('open', () => {
+      hostConn.send({ type: 'JOIN', name });
+      showWaitingLobby(code);
+    });
+    hostConn.on('data', (state) => {
+      gameState = state;
+      renderAll();
+    });
+  });
+  peer.on('error', (err) => {
+    alert("Erreur réseau PeerJS : " + err.type + ". Vérifiez le code.");
+  });
+}
+
+function copyCode() {
+  const code = document.getElementById('room-code-display').textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => toast('Code copié !'));
+}
+
+function showWaitingLobby(code) {
+  document.getElementById('setup-step').style.display = 'none';
+  document.getElementById('waiting-step').style.display = 'block';
+  document.getElementById('room-code-display').textContent = code;
+  if (isHost) {
+    document.getElementById('host-options').style.display = 'block';
+    document.getElementById('wait-msg').style.display = 'none';
+  }
+  updateLobbyList();
+}
+
+/* Affichage seul de la liste (sans diffusion réseau, évite une boucle infinie) */
+function renderLobbyList() {
+  const ul = document.getElementById('lobby-players');
+  ul.innerHTML = gameState.players.map((p, i) =>
+    `<li style="--c:${p.color}"><span style="color:${p.color}; font-weight:bold;">● ${escapeHtml(p.name)}</span><span style="color:var(--muted)">Joueur ${i + 1}/4</span></li>`
+  ).join('');
+}
+
+/* Affichage + diffusion (hôte) */
+function updateLobbyList() {
+  renderLobbyList();
+  if (isHost) broadcastState();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function createPlayerObj(id, name, idx) {
+  return {
+    id, name, color: COLORS[idx], vp: 2,
+    res: { wood: 3, brick: 3, wheat: 2, sheep: 2, ore: 2, cloth: 0, coin: 0, paper: 0 }
+  };
+}
+
+function handleClientMessage(conn, msg) {
+  if (msg.type === 'JOIN') {
+    const idx = gameState.players.length;
+    gameState.players.push(createPlayerObj(conn.peer, msg.name, idx));
+    updateLobbyList();
+  } else if (msg.type === 'ACTION') {
+    processAction(conn.peer, msg.payload);
+  }
+}
+
+function broadcastState() {
+  clientConns.forEach(c => { if (c.open) c.send(gameState); });
+  renderAll();
+}
+
+function sendAction(payload) {
+  if (isHost) processAction(myId, payload);
+  else if (hostConn && hostConn.open) hostConn.send({ type: 'ACTION', payload });
+}
+
+/* ======================= PLATEAU ======================= */
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function areHexesAdjacent(h1, h2) {
+  const dq = Math.abs(h1.q - h2.q);
+  const dr = Math.abs(h1.r - h2.r);
+  const ds = Math.abs((-h1.q - h1.r) - (-h2.q - h2.r));
+  return Math.max(dq, dr, ds) === 1;
+}
+
+function initBoard(variant) {
+  const radius = HEX_R;
+  const coords = [
+    [0,-2],[1,-2],[2,-2],
+    [-1,-1],[0,-1],[1,-1],[2,-1],
+    [-2,0],[-1,0],[0,0],[1,0],[2,0],
+    [-2,1],[-1,1],[0,1],[1,1],
+    [-2,2],[-1,2],[0,2]
+  ];
+
+  let tiles = [];
+  let numbers = [];
+
+  if (variant === 'classic') {
+    tiles = [
+      BASE_TILES[0], BASE_TILES[11], BASE_TILES[7],
+      BASE_TILES[4], BASE_TILES[15], BASE_TILES[12], BASE_TILES[1],
+      BASE_TILES[8], BASE_TILES[18], BASE_TILES[2], BASE_TILES[16], BASE_TILES[5],
+      BASE_TILES[13], BASE_TILES[9], BASE_TILES[17], BASE_TILES[14],
+      BASE_TILES[6], BASE_TILES[10], BASE_TILES[3]
+    ];
+    numbers = [10, 2, 9, 12, 6, 4, 10, 9, 11, 3, 8, 8, 3, 4, 5, 5, 6, 11];
+  } else {
+    tiles = shuffleArray(BASE_TILES);
+    if (variant === 'balanced') {
+      let valid = false;
+      let attempts = 0;
+      while (!valid && attempts < 200) {
+        attempts++;
+        numbers = shuffleArray(BASE_NUMBERS);
+        let numIdx = 0;
+        const tempHexes = coords.map(([q, r], i) => {
+          const t = tiles[i];
+          const num = t.type === 'desert' ? 7 : numbers[numIdx++];
+          return { q, r, num };
+        });
+        const hotHexes = tempHexes.filter(h => h.num === 6 || h.num === 8);
+        valid = true;
+        for (let i = 0; i < hotHexes.length; i++) {
+          for (let j = i + 1; j < hotHexes.length; j++) {
+            if (areHexesAdjacent(hotHexes[i], hotHexes[j])) {
+              valid = false;
+              break;
+            }
+          }
+          if (!valid) break;
+        }
+      }
+    } else {
+      numbers = shuffleArray(BASE_NUMBERS);
+    }
+  }
+
+  let numCursor = 0;
+  coords.forEach(([q, r], i) => {
+    const x = radius * Math.sqrt(3) * (q + r / 2);
+    const y = radius * (3 / 2) * r;
+    const t = tiles[i];
+    const num = t.type === 'desert' ? 7 : numbers[numCursor++];
+    gameState.hexes.push({ q, r, x, y, type: t.type, label: t.label, num });
+
+    const hexVerts = [];
+    for (let k = 0; k < 6; k++) {
+      const angle = (Math.PI / 180) * (60 * k - 30);
+      const vx = Math.round(x + radius * Math.cos(angle));
+      const vy = Math.round(y + radius * Math.sin(angle));
+      const vid = `${vx}_${vy}`;
+      if (!gameState.vertices[vid]) {
+        gameState.vertices[vid] = { id: vid, x: vx, y: vy, owner: null, type: null, level: 0, active: false };
+      }
+      hexVerts.push(vid);
+    }
+
+    for (let k = 0; k < 6; k++) {
+      const v1 = hexVerts[k];
+      const v2 = hexVerts[(k + 1) % 6];
+      const eid = [v1, v2].sort().join('__');
+      if (!gameState.edges[eid]) {
+        gameState.edges[eid] = { id: eid, v1, v2, owner: null };
+      }
+    }
+  });
+
+  const vKeys = Object.keys(gameState.vertices);
+  const step = Math.floor(vKeys.length / gameState.players.length);
+  gameState.players.forEach((p, idx) => {
+    const startV = vKeys[(idx * step + 3) % vKeys.length];
+    gameState.vertices[startV].owner = p.id;
+    gameState.vertices[startV].type = 'settlement';
+    const adjEdge = Object.values(gameState.edges).find(e => e.v1 === startV || e.v2 === startV);
+    if (adjEdge) adjEdge.owner = p.id;
+  });
+}
+
+function hostStartGame() {
+  if (!isHost) return;
+  const variant = document.getElementById('board-variant').value;
+  initBoard(variant);
+  gameState.started = true;
+  addLog(`Partie lancée (${gameState.players.length} joueurs). À vous de jouer !`);
+  broadcastState();
+}
+
+function addLog(text) {
+  gameState.logs.unshift(text);
+  if (gameState.logs.length > 35) gameState.logs.pop();
+}
+
+/* ======================= LOGIQUE (hôte) ======================= */
+
+function processAction(playerId, action) {
+  if (!isHost || !gameState.started) return;
+  const currentPlayer = gameState.players[gameState.turnIndex];
+  if (currentPlayer.id !== playerId) return;
+
+  if (action.type === 'ROLL') {
+    if (gameState.diceRolled) return;
+    const w = Math.floor(Math.random() * 6) + 1;
+    const r = Math.floor(Math.random() * 6) + 1;
+    const events = ['Barbare', 'Barbare', 'Barbare', 'Commerce', 'Politique', 'Science'];
+    const e = events[Math.floor(Math.random() * events.length)];
+
+    gameState.dice = { w, r, e };
+    gameState.diceRolled = true;
+    const total = w + r;
+    addLog(`${currentPlayer.name} lance ${total} (${e})`);
+
+    if (e.includes('Barbare')) {
+      gameState.barbarians++;
+      if (gameState.barbarians >= 7) {
+        resolveBarbarianAttack();
+        gameState.barbarians = 0;
+      }
+    }
+
+    if (total !== 7) {
+      gameState.hexes.filter(h => h.num === total && h.type !== 'desert').forEach(hex => {
+        Object.values(gameState.vertices).forEach(v => {
+          if (!v.owner || (v.type !== 'settlement' && v.type !== 'city')) return;
+          const dist = Math.hypot(v.x - hex.x, v.y - hex.y);
+          if (dist < 56) {
+            const p = gameState.players.find(pl => pl.id === v.owner);
+            if (v.type === 'settlement') {
+              p.res[hex.type] += 1;
+            } else if (v.type === 'city') {
+              p.res[hex.type] += 1;
+              if (hex.type === 'wood') p.res.paper += 1;
+              else if (hex.type === 'sheep') p.res.cloth += 1;
+              else if (hex.type === 'ore') p.res.coin += 1;
+              else p.res[hex.type] += 1;
+            }
+          }
+        });
+      });
+    } else {
+      addLog('Le voleur s\'active (7) !');
+    }
+  }
+
+  else if (action.type === 'BUILD_EDGE') {
+    const edge = gameState.edges[action.id];
+    if (!edge || edge.owner) return;
+    if (currentPlayer.res.wood >= 1 && currentPlayer.res.brick >= 1) {
+      currentPlayer.res.wood--; currentPlayer.res.brick--;
+      edge.owner = playerId;
+      addLog(`${currentPlayer.name} construit une route.`);
+    }
+  }
+
+  else if (action.type === 'CLICK_VERTEX') {
+    const v = gameState.vertices[action.id];
+    if (!v) return;
+
+    if (action.mode === 'SETTLEMENT' && !v.owner) {
+      if (currentPlayer.res.wood >= 1 && currentPlayer.res.brick >= 1 && currentPlayer.res.wheat >= 1 && currentPlayer.res.sheep >= 1) {
+        currentPlayer.res.wood--; currentPlayer.res.brick--; currentPlayer.res.wheat--; currentPlayer.res.sheep--;
+        v.owner = playerId; v.type = 'settlement'; currentPlayer.vp += 1;
+        addLog(`${currentPlayer.name} fonde une colonie (+1 PV).`);
+      }
+    }
+    else if (action.mode === 'CITY' && v.owner === playerId && v.type === 'settlement') {
+      if (currentPlayer.res.wheat >= 2 && currentPlayer.res.ore >= 3) {
+        currentPlayer.res.wheat -= 2; currentPlayer.res.ore -= 3;
+        v.type = 'city'; currentPlayer.vp += 1;
+        addLog(`${currentPlayer.name} bâtit une ville (+1 PV).`);
+      }
+    }
+    else if (action.mode === 'KNIGHT' && !v.owner) {
+      if (currentPlayer.res.sheep >= 1 && currentPlayer.res.ore >= 1) {
+        currentPlayer.res.sheep--; currentPlayer.res.ore--;
+        v.owner = playerId; v.type = 'knight'; v.level = 1; v.active = false;
+        addLog(`${currentPlayer.name} recrute un chevalier (Niv.1).`);
+      }
+    }
+    else if (action.mode === 'ACTIVATE' && v.owner === playerId && v.type === 'knight' && !v.active) {
+      if (currentPlayer.res.wheat >= 1) {
+        currentPlayer.res.wheat--;
+        v.active = true;
+        addLog(`${currentPlayer.name} active son chevalier avec du blé.`);
+      }
+    }
+    else if (action.mode === 'UPGRADE' && v.owner === playerId && v.type === 'knight' && v.level < 3) {
+      if (currentPlayer.res.sheep >= 1 && currentPlayer.res.ore >= 1) {
+        currentPlayer.res.sheep--; currentPlayer.res.ore--;
+        v.level++;
+        addLog(`${currentPlayer.name} promeut son chevalier au niveau ${v.level}.`);
+      }
+    }
+  }
+
+  else if (action.type === 'TRADE_BANK') {
+    const basic = ['wood', 'brick', 'wheat', 'sheep', 'ore'];
+    const fourOfAKind = basic.find(r => currentPlayer.res[r] >= 4);
+    if (fourOfAKind) {
+      currentPlayer.res[fourOfAKind] -= 4;
+      const lowest = basic.reduce((a, b) => currentPlayer.res[a] < currentPlayer.res[b] ? a : b);
+      currentPlayer.res[lowest] += 1;
+      addLog(`${currentPlayer.name} échange 4 ${RES_META[fourOfAKind].label} contre 1 ${RES_META[lowest].label}.`);
+    }
+  }
+
+  else if (action.type === 'END_TURN') {
+    gameState.diceRolled = false;
+    gameState.turnIndex = (gameState.turnIndex + 1) % gameState.players.length;
+    addLog(`Tour de ${gameState.players[gameState.turnIndex].name}.`);
+  }
+
+  const winner = gameState.players.find(p => p.vp >= 13);
+  if (winner) addLog(`VICTOIRE DE ${winner.name} AVEC ${winner.vp} POINTS !`);
+
+  broadcastState();
+}
+
+function resolveBarbarianAttack() {
+  const citiesCount = Object.values(gameState.vertices).filter(v => v.type === 'city').length;
+  const activeKnights = Object.values(gameState.vertices).filter(v => v.type === 'knight' && v.active);
+  const knightPower = activeKnights.reduce((sum, k) => sum + k.level, 0);
+
+  addLog(`ATTAQUE BARBARE ! Villes: ${citiesCount} vs Chevaliers actifs: ${knightPower}`);
+
+  if (knightPower >= citiesCount) {
+    let bestPlayer = null;
+    let maxPower = 0;
+    gameState.players.forEach(p => {
+      const pPower = activeKnights.filter(k => k.owner === p.id).reduce((s, k) => s + k.level, 0);
+      if (pPower > maxPower) { maxPower = pPower; bestPlayer = p; }
+    });
+    if (bestPlayer) {
+      bestPlayer.vp += 1;
+      addLog(`Barbares repoussés ! ${bestPlayer.name} gagne +1 PV de défenseur.`);
+    }
+  } else {
+    const targetCity = Object.values(gameState.vertices).find(v => v.type === 'city');
+    if (targetCity) {
+      targetCity.type = 'settlement';
+      const victim = gameState.players.find(p => p.id === targetCity.owner);
+      if (victim) victim.vp = Math.max(0, victim.vp - 1);
+      addLog(`Défaite ! Une ville de ${victim ? victim.name : 'un joueur'} est pillée (-1 PV).`);
+    }
+  }
+  activeKnights.forEach(k => k.active = false);
+}
+
+/* ======================= INTERFACE ======================= */
+
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function canAfford(mode, me) {
+  const cost = COSTS[mode];
+  if (!cost || !me) return false;
+  return Object.entries(cost).every(([k, n]) => me.res[k] >= n);
+}
+
+function selectMode(mode) {
+  selectedMode = (selectedMode === mode) ? null : mode;
+  document.getElementById('mode-hint').textContent = selectedMode ? MODE_HINTS[selectedMode] : 'Choisissez une action, puis cliquez sur le plateau.';
+  if (gameState.started) renderAll();
+}
+
+function renderAll() {
+  if (gameState.started) {
+    document.getElementById('lobby').style.display = 'none';
+  } else {
+    renderLobbyList();
+    return;
+  }
+
+  const curP = gameState.players[gameState.turnIndex];
+  const isMyTurn = curP && curP.id === myId;
+  const me = gameState.players.find(p => p.id === myId) || gameState.players[0];
+
+  /* En-tête */
+  document.getElementById('turn-indicator').innerHTML =
+    `Tour de <strong style="color:${curP.color}">${escapeHtml(curP.name)}</strong> ${isMyTurn ? '<span style="color:#fbbf24">· À VOUS</span>' : ''}`;
+
+  let stepsHtml = '';
+  for (let i = 1; i <= 7; i++) {
+    stepsHtml += `<div class="step ${i <= gameState.barbarians ? 'active' : ''}">${i}</div>`;
+  }
+  stepsHtml += `<div class="step ship">⛵</div>`;
+  document.getElementById('barbarian-steps').innerHTML = stepsHtml;
+  document.getElementById('barb-track').classList.toggle('danger', gameState.barbarians >= 6);
+
+  /* Joueurs */
+  document.getElementById('scores-bar').innerHTML = gameState.players.map((p, i) =>
+    `<div class="pl ${i === gameState.turnIndex ? 'active' : ''}" style="--c:${p.color}">
+       <div class="dot"></div>
+       <div class="nm">${escapeHtml(p.name)}</div>
+       ${p.id === myId ? '<span class="me">vous</span>' : ''}
+       <div class="vp">${p.vp} <small>PV</small></div>
+     </div>`
+  ).join('');
+
+  /* Dés */
+  const w = gameState.dice.w, r = gameState.dice.r, e = gameState.dice.e;
+  const diceKey = `${w}-${r}-${e}-${gameState.turnIndex}-${gameState.diceRolled}`;
+  const dw = document.getElementById('die-w');
+  const dr = document.getElementById('die-r');
+  const de = document.getElementById('die-e');
+  dw.textContent = DICE_FACES[w] || '–';
+  dr.textContent = DICE_FACES[r] || '–';
+  if (EVENT_META[e]) {
+    de.innerHTML = `${EVENT_META[e].icon}<small>${e.toUpperCase()}</small>`;
+    de.style.background = EVENT_META[e].color;
+  } else {
+    de.textContent = '–';
+    de.style.background = '#334155';
+  }
+  if (diceKey !== lastDiceKey && gameState.diceRolled) {
+    [dw, dr, de].forEach(d => { d.classList.remove('rolling'); void d.offsetWidth; d.classList.add('rolling'); });
+  }
+  lastDiceKey = diceKey;
+  document.getElementById('dice-total').innerHTML = (typeof w === 'number' && gameState.diceRolled) ? `Total : <b>${w + r}</b>` : '';
+
+  const btnRoll = document.getElementById('btn-roll');
+  btnRoll.disabled = !isMyTurn || gameState.diceRolled;
+  btnRoll.classList.toggle('pulse', isMyTurn && !gameState.diceRolled);
+  document.getElementById('btn-end').disabled = !isMyTurn || !gameState.diceRolled;
+
+  /* Notification de tour */
+  const turnKey = `${gameState.turnIndex}`;
+  if (turnKey !== lastTurnKey) {
+    if (lastTurnKey !== '' && isMyTurn) toast('⚔️ À vous de jouer !');
+    lastTurnKey = turnKey;
+  }
+
+  /* Ressources */
+  const labels = ['wood', 'brick', 'wheat', 'sheep', 'ore', 'paper', 'cloth', 'coin'];
+  document.getElementById('my-resources').innerHTML = labels.map(k => {
+    const bumped = lastRes && lastRes[k] !== undefined && me.res[k] > lastRes[k];
+    return `<div class="res-item ${me.res[k] === 0 ? 'zero' : ''} ${bumped ? 'bump' : ''}">
+              <span class="ic">${RES_META[k].icon}</span>${RES_META[k].label}<span class="n">${me.res[k]}</span>
+            </div>`;
+  }).join('');
+  lastRes = { ...me.res };
+
+  /* Boutons d'actions : abordables ? */
+  Object.keys(COSTS).forEach(mode => {
+    const btn = document.getElementById('act-' + mode.toLowerCase());
+    if (!btn) return;
+    btn.classList.toggle('selected', selectedMode === mode);
+    btn.classList.toggle('unaffordable', !canAfford(mode, me));
+  });
+
+  /* Journal */
+  document.getElementById('log').innerHTML = gameState.logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+
+  renderBoardSVG(isMyTurn);
+
+  /* Victoire */
+  const winner = gameState.players.find(p => p.vp >= 13);
+  const vic = document.getElementById('victory');
+  if (winner) {
+    document.getElementById('victory-text').textContent = `${winner.name} remporte la partie !`;
+    document.getElementById('victory-sub').textContent = `${winner.vp} points de victoire`;
+    vic.classList.add('show');
+  } else {
+    vic.classList.remove('show');
+  }
+}
+
+/* ---------- Dessin des pièces ---------- */
+
+function pieceSVG(v, owner) {
+  const c = owner.color;
+  const stroke = '#0b1220';
+  if (v.type === 'settlement') {
+    return `<g class="shape" filter="url(#f-shadow)">
+      <path d="M-9,8 L-9,-3 L0,-11 L9,-3 L9,8 Z" fill="${c}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M-9,8 L-9,-3 L0,-11 L9,-3 L9,8 Z" fill="none" stroke="${stroke}" stroke-width=".8" />
+      <rect x="-2.5" y="1" width="5" height="7" fill="rgba(0,0,0,.45)" />
+    </g>`;
+  }
+  if (v.type === 'city') {
+    return `<g class="shape" filter="url(#f-shadow)">
+      <path d="M-14,10 L-14,-2 L-6,-2 L-6,-9 L1,-14 L8,-9 L8,-1 L14,-1 L14,10 Z" fill="${c}" stroke="#fde047" stroke-width="2.4" stroke-linejoin="round" />
+      <rect x="-3" y="-8" width="3.5" height="4" fill="rgba(0,0,0,.45)" />
+      <rect x="-11" y="2" width="3.5" height="4" fill="rgba(0,0,0,.45)" />
+      <rect x="3" y="2" width="3.5" height="4" fill="rgba(0,0,0,.45)" />
+      <rect x="9" y="2" width="3" height="4" fill="rgba(0,0,0,.45)" />
+    </g>`;
+  }
+  if (v.type === 'knight') {
+    const edge = v.active ? '#fde047' : '#cbd5e1';
+    const glow = v.active ? `<circle r="17" fill="#fde047" opacity=".35" class="knight-glow" />` : '';
+    const pips = Array.from({ length: v.level }, (_, i) => {
+      const off = (i - (v.level - 1) / 2) * 5.5;
+      return `<circle cx="${off}" cy="-15.5" r="2" fill="#fde047" stroke="#0b1220" stroke-width=".7" />`;
+    }).join('');
+    return `${glow}<g class="shape" filter="url(#f-shadow)">
+      <path d="M-10,-10 L10,-10 L10,2 Q10,12 0,16 Q-10,12 -10,2 Z" fill="${c}" stroke="${edge}" stroke-width="${v.active ? 3 : 2}" stroke-linejoin="round" />
+      <path d="M0,-10 L0,16" stroke="rgba(255,255,255,.35)" stroke-width="1.2" />
+      <text x="0" y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" stroke="#0b1220" stroke-width=".6" pointer-events="none">${v.level}</text>
+      ${pips}
+    </g>`;
+  }
+  return '';
+}
+
+function pipsFor(num) {
+  const n = 6 - Math.abs(7 - num);
+  let s = '';
+  const start = -((n - 1) * 3.2) / 2;
+  for (let i = 0; i < n; i++) s += `<circle cx="${start + i * 3.2}" cy="0" r="1.2" fill="${(num === 6 || num === 8) ? '#dc2626' : '#475569'}" />`;
+  return s;
+}
+
+function hexPoints(cx, cy, r) {
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (Math.PI / 180) * (60 * k - 30);
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+function renderBoardSVG(isMyTurn) {
+  const layer = document.getElementById('layer');
+  const meId = myId;
+  let html = '';
+
+  /* Rivage de l'île (sable) */
+  html += `<g filter="url(#f-shadow)">`;
+  gameState.hexes.forEach(h => {
+    html += `<polygon points="${hexPoints(h.x, h.y, HEX_R + 7)}" fill="#e8d3a2" stroke="#c9ae74" stroke-width="2" stroke-linejoin="round" />`;
+  });
+  html += `</g>`;
+
+  /* Tuiles */
+  gameState.hexes.forEach(h => {
+    const meta = RES_META[h.type];
+    html += `<polygon points="${hexPoints(h.x, h.y, HEX_R - 1)}" fill="url(#${meta.grad})" stroke="rgba(255,255,255,.75)" stroke-width="1.8" stroke-linejoin="round" />`;
+    html += `<polygon points="${hexPoints(h.x, h.y, HEX_R - 1)}" fill="url(#g-shine)" pointer-events="none" />`;
+    html += `<polygon points="${hexPoints(h.x, h.y, HEX_R - 8)}" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="1" />`;
+    if (h.type !== 'desert') {
+      const isHot = h.num === 6 || h.num === 8;
+      html += `<text x="${h.x}" y="${h.y - 21}" text-anchor="middle" font-size="19" pointer-events="none" style="filter: drop-shadow(0 1px 1px rgba(0,0,0,.45))">${meta.icon}</text>`;
+      html += `<g transform="translate(${h.x},${h.y + 8})" pointer-events="none">
+        <circle r="16" fill="url(#g-token)" stroke="#8b6b2e" stroke-width="1.5" filter="url(#f-shadow)" />
+        <text y="${isHot ? 5 : 4.5}" text-anchor="middle" font-weight="800" font-size="${isHot ? 16 : 14}" fill="${isHot ? '#dc2626' : '#1e293b'}" font-family="Georgia, serif">${h.num}</text>
+        <g transform="translate(0,10.5)">${pipsFor(h.num)}</g>
+      </g>`;
+    } else {
+      html += `<text x="${h.x}" y="${h.y + 9}" text-anchor="middle" font-size="30" pointer-events="none">${meta.icon}</text>`;
+    }
+  });
+
+  /* Chemins */
+  const edges = Object.values(gameState.edges);
+  const roadMode = isMyTurn && selectedMode === 'ROAD';
+  edges.filter(e => !e.owner).forEach(e => {
+    const v1 = gameState.vertices[e.v1], v2 = gameState.vertices[e.v2];
+    html += `<g class="edge-group">
+      <line class="edge-free ${roadMode ? 'can' : ''}" x1="${v1.x}" y1="${v1.y}" x2="${v2.x}" y2="${v2.y}" />
+      <line class="edge-hit" x1="${v1.x}" y1="${v1.y}" x2="${v2.x}" y2="${v2.y}" onclick="onEdgeClick('${e.id}')" />
+    </g>`;
+  });
+  edges.filter(e => e.owner).forEach(e => {
+    const v1 = gameState.vertices[e.v1], v2 = gameState.vertices[e.v2];
+    const owner = gameState.players.find(p => p.id === e.owner);
+    const col = owner ? owner.color : '#fff';
+    html += `<g filter="url(#f-shadow)" pointer-events="none">
+      <line class="road-out" x1="${v1.x}" y1="${v1.y}" x2="${v2.x}" y2="${v2.y}" />
+      <line class="road" x1="${v1.x}" y1="${v1.y}" x2="${v2.x}" y2="${v2.y}" stroke="${col}" />
+      <line class="road-hl" x1="${v1.x}" y1="${v1.y - 1}" x2="${v2.x}" y2="${v2.y - 1}" />
+    </g>`;
+  });
+
+  /* Intersections / pièces */
+  Object.values(gameState.vertices).forEach(v => {
+    const owner = gameState.players.find(p => p.id === v.owner);
+
+    let targetable = false;
+    if (isMyTurn && selectedMode) {
+      if ((selectedMode === 'SETTLEMENT' || selectedMode === 'KNIGHT') && !v.owner) targetable = true;
+      else if (selectedMode === 'CITY' && v.owner === meId && v.type === 'settlement') targetable = true;
+      else if (selectedMode === 'ACTIVATE' && v.owner === meId && v.type === 'knight' && !v.active) targetable = true;
+      else if (selectedMode === 'UPGRADE' && v.owner === meId && v.type === 'knight' && v.level < 3) targetable = true;
+    }
+
+    html += `<g class="piece" transform="translate(${v.x},${v.y})" onclick="onVertexClick('${v.id}')">`;
+    if (!owner) {
+      html += `<circle class="vtx-empty shape" r="${targetable ? 6 : 4.5}" />`;
+      html += `<circle r="12" fill="transparent" />`;
+    } else {
+      html += pieceSVG(v, owner);
+    }
+    if (targetable) html += `<circle class="vtx-ring" r="13" />`;
+    html += `</g>`;
+  });
+
+  layer.innerHTML = html;
+}
+
+function onEdgeClick(id) {
+  if (selectedMode === 'ROAD') sendAction({ type: 'BUILD_EDGE', id });
+}
+
+function onVertexClick(id) {
+  if (selectedMode && selectedMode !== 'ROAD') {
+    sendAction({ type: 'CLICK_VERTEX', id, mode: selectedMode });
+  }
+}
+</script>
+</body>
+</html>
